@@ -18,14 +18,14 @@ knitr::opts_chunk$set(echo = TRUE)
 
 # Cargar paquetes y base de datos
 
-```{r setup, warning=FALSE message=FALSE}
-library(repmod) # Tablas de resultados de modelos
-library(performance) # Validación de modelos estadísticos
+```{r warning=FALSE, message=FALSE}
+library(repmod)       # Tablas de resultados de modelos
+library(performance)  # Validación de modelos estadísticos
 library(mlbench)
 library(clickR)
 library(car)
 library(readr)
-library(DHARMa)
+library(DHARMa)       # Residuos DHARMa
 library(readxl)
 library(ggplot2)      # Gráficos de alta calidad
 library(lme4)         # Ajuste de GLMMs
@@ -39,7 +39,7 @@ library(lme4)        # Hacer modelos mixtos
 library(gamm4)       # Hacer modelos GAMM
 library(forcats)
 library(caret)
-library(glmnet)     #Hacer Elastic Net
+library(glmnet)      #Hacer Elastic Net
 ```
 
 ```{r}
@@ -378,13 +378,16 @@ El análisis visual reveló que las variables transformadas no mantenían una re
 
 Para poder ejecutar sin esperar horas, se deberían cargar los modelos que ya han sido ejecutados. (se encuentran en la misma carpeta que el archivo de R)
 
-```{r}
-modelo2 <- readRDS("modelo2.rds")
-modelo3 <- readRDS("modelo3.rds")
-modelo4 <- readRDS("modelo4.rds")
-modelo5 <- readRDS("modelo5b.rds")
-modelob2c <- readRDS("modelob2c.rds")
+NOTA: no se incluye el modelo 5 en el github ya que su tamaño supera los limites permitidos por github. Sin embargo, están guardadas todos sus resultados en el documento html.
 
+```{r}
+all_models <- readRDS("all_models.rds")
+
+modelo2 <- all_models$modelo2
+modelo3 <- all_models$modelo3
+modelo4 <- all_models$modelo4
+# modelo5 <- readRDS("modelo5b.rds")
+modelob2c <- all_models$modelob2c
 ```
 
 ## Modelo 1: GLM
@@ -464,6 +467,8 @@ corrplot(
 )
 ```
 
+Validación Cruzada para determinar s (se encuentra en la página 15 del informe).
+
 ```{r, eval=FALSE}
 cv2 <- replicate(50, cv.glmnet(X2_mat, y, family="binomial", alpha=0.4)$lambda.1se) #lo ideal es hacer más repeticiones pero por limites computacionales no lo hacemos 
 plot(density(cv2))
@@ -484,7 +489,7 @@ report(modelo2, s = 0.01179055)
 
 ### Asunciones
 
-Lo convertimos en un GLM normal para poder ver las asunciones
+Lo convertimos en un GLM quitando las variables que ha reducido a 0 para poder comprobar las asunciones.
 
 ```{r}
 modelo2b <- glm(is_bot ~ log1p(favourites_count) + log1p(followers_count) + log1p(following_count) + average_tweets_per_day + 
@@ -500,10 +505,12 @@ plot(modelo2b, which=4, las=1)
 
 # MODELO 3: GLMM
 
+Para abordar la influencia del idioma detectada en el descriptivo, se formuló un modelo mixto. A nivel matemático, esto implica añadir al predictor lineal un efecto aleatorio en el intercepto para cada uno de los 49 grupos lingüísticos identificados.
+
 ```{r, eval=FALSE}
 # para hacer un GLMM las variables tienen que ser factores  
 datos_b2b$fac_default_profile        <- factor(datos_b2b$default_profile)
-datos_b2b$fac_default_profile_image <- factor(datos_b2b$default_profile_image)
+datos_b2b$fac_default_profile_image  <- factor(datos_b2b$default_profile_image)
 datos_b2b$fac_geo_enabled            <- factor(datos_b2b$geo_enabled)
 datos_b2b$fac_verified               <- factor(datos_b2b$verified)
 datos_b2b$fac_has_description        <- factor(datos_b2b$has_description)
@@ -521,8 +528,6 @@ modelo3 <- glmer(is_bot ~
                    (1|lang),
                data = datos_b2b, 
                family = binomial())
-
-summary(modelo3)
 ```
 
 ```{r}
@@ -540,7 +545,11 @@ residuos3 <- simulateResiduals(modelo3, n = 1000)
 plot(residuos3)
 ```
 
+Observamos que no se cumplen las asunciones por la desviación de los residuos.
+
 # MODELO 4: GAM
+
+Según las graficas de las realaciones entre algunas variables y la variable resultado, aplicamos funciones de suaviazado en ciertas variables.
 
 ```{r, eval=FALSE}
 modelo4 <- gam(is_bot ~ s(log1p(favourites_count)) + 
@@ -563,6 +572,10 @@ modelo4 <- gam(is_bot ~ s(log1p(favourites_count)) +
 ```{r}
 summary(modelo4)
 ```
+
+Observamos que todas las relaciones de no-linealidad son significativos con grados todos mayores que 4.
+
+Aqui observamos las funciones de suavizado para cada variable.
 
 ```{r}
 plot(modelo4)
@@ -611,27 +624,42 @@ modelo5 <- gamm4(
 
 ```
 
-```{r}
+```{r eval=FALSE}
 plot(modelo5$gam)
 ```
 
-```{r}
+```{r eval=FALSE}
 summary(modelo5$gam)
 summary(modelo5$mer)
 ```
 
-```{r}
+```{r eval=FALSE}
 residuos5 <- simulateResiduals(modelo5$mer)
 plot(residuos5)
+```
+
+Observamos una desviación de los residuos en el modelo 5.
+
+**Cargar las métricas**
+
+Para evitar gran tiempo de espera debida a la carga computacional del bootstrap (que puede tardar hast 3 horas por modelo) Se proporciona un archivo con las métricas ya ejecutadas. Puedes ver el código que lo genera, pero si lo ejecutas no se hará ya que se ha fijado eval=FALSE
+
+```{r}
+metricas <- readRDS("metrics.rds")
+list2env(metricas, envir = .GlobalEnv)
 ```
 
 # Métricas: AIC
 
 ```{r}
+tabla_aic
+```
+
+```{r eval=FALSE}
 AIC(modelo1, modelo1b, modelo2b, modelo3, modelo4, modelo5$mer)
 ```
 
-Función Bootstrap y holdout
+**Función Bootstrap y holdout**
 
 ```{r}
 bootstrap_optimism_bss <- function(modelo, data, B = 100){
@@ -647,7 +675,7 @@ bootstrap_optimism_bss <- function(modelo, data, B = 100){
     indices <- sample(1:nrow(data), replace = TRUE)
     datos_boot <- data[indices, ]
     
-    # 🔥 reconstrucción del modelo según tipo
+    # reconstrucción del modelo según tipo
     if (inherits(modelo, "gam")) {
       
       mod_boot <- mgcv::gam(formula_modelo,
@@ -661,7 +689,7 @@ bootstrap_optimism_bss <- function(modelo, data, B = 100){
       
       mod_boot <- update(modelo, data = datos_boot)
       
-      # 👉 GLMM: usamos solo efectos fijos (más estable)
+      # GLMM: usamos solo efectos fijos 
       pred_boot <- predict(mod_boot, newdata = datos_boot, type="response", re.form = NA)
       pred_orig <- predict(mod_boot, newdata = data, type="response", re.form = NA)
       
@@ -732,17 +760,17 @@ holdout_bss_gamm <- function(modelo, data, train_prop = 0.8){
   train_data <- data[train_idx, ]
   test_data  <- data[-train_idx, ]
   
-  formula_modelo <- formula(modelo$gam)  # 👈 importante en GAMM
+  formula_modelo <- formula(modelo$gam)
   y_name <- all.vars(formula_modelo)[1]
   
   eps <- 1e-10
   
-  # 🔥 reconstruir GAMM
+  # reconstruir GAMM
   mod <- gamm4::gamm4(formula_modelo,
                       data = train_data,
                       family = binomial())
   
-  # ✅ predicción (parte GAM)
+  # redicción (parte GAM)
   pred <- predict(mod$gam, newdata = test_data, type = "response")
   
   real <- test_data[[y_name]]
@@ -771,7 +799,7 @@ holdout_bss_gamm_fast <- function(formula_modelo, data, train_prop = 0.8){
   y_name <- all.vars(formula_modelo)[1]
   eps <- 1e-10
   
-  # 🔥 solo entrena UNA vez aquí
+  # entrena solo una vez aqui
   mod <- gamm4::gamm4(formula_modelo,
                       data = train_data,
                       family = binomial())
@@ -806,10 +834,10 @@ BSS1$BSS_corrected
 # [1] 0.290558
 # [1] 0.0002856526
 # [1] 0.2902723
+
 ```
 
 ```{r}
-BSS1 <- readRDS("BSS_bootstrap_1")
 BSS1
 ```
 
@@ -830,7 +858,6 @@ BSS2$BSS_corrected
 ```
 
 ```{r}
-BSS2 <- readRDS("BSS_bootstrap_3")
 BSS2
 ```
 
@@ -848,7 +875,6 @@ BSS3$BSS_corrected
 ```
 
 ```{r}
-BSS3 <- readRDS("BSS_bootstrap_mixto")
 BSS3
 ```
 
@@ -867,7 +893,6 @@ BSS4$BSS_corrected
 ```
 
 ```{r}
-BSS4 <- readRDS("BSS_bootstrap_web")
 BSS4
 ```
 
@@ -879,11 +904,9 @@ BSS5
 
 # 0.4533844
 
-BSS5 <- readRDS("BSS_holdout_5b")
 ```
 
 ```{r}
-BSS5 <- readRDS("BSS_holdout_5b")
 BSS5
 ```
 
@@ -909,8 +932,6 @@ AUC_modelo1boot
 ```
 
 ```{r}
-AUC_modelo1boot <- readRDS("AUC_bootstrap_1")
-
 AUC_modelo1boot
 ```
 
@@ -937,21 +958,19 @@ AUC_modelo2bboot
 ```
 
 ```{r, eval=FALSE}
-AUC_modelo2bboot <- readRDS("AUC_bootstrap_3")
 AUC_modelo2bboot
 ```
 
 ## Modelo 3
 
 ```{r, eval=FALSE}
-(AUC_modelomixto <- AUC(predict(modelomixto), datos_b2b$is_bot))
+(AUC3 <- AUC(predict(modelomixto), datos_b2b$is_bot))
 
 # [1] 0.8579389
 
 ```
 
 ```{r}
-AUC3 <- readRDS("AUC_mixto")
 AUC3
 ```
 
@@ -979,18 +998,22 @@ AUC_4boot
 ```
 
 ```{r}
-AUC_4boot <- readRDS("AUC_bootstrap_web")
 AUC_4boot
 ```
 
 ## Modelo 5
 
-```{r}
+```{r eval=FALSE}
 (AUC_modelo5gam <- AUC(predict(modelo5$gam), datos_b2b$is_bot))
 (AUC_modelo5mer <- AUC(predict(modelo5$mer), datos_b2b$is_bot))
 
-# [1] 0.8896307
-# [1] 0.8953415
+# [1] 0.8877119
+# [1] 0.8936407
+```
+
+```{r}
+AUC_modelo5gam
+AUC_modelo5mer
 ```
 
 # **Matriz de confusión del modelo final**
@@ -1073,7 +1096,7 @@ ggplot(cm_df3, aes(x = Actual, y = Predicted, fill = Freq)) +
 
 # Modelo B2C
 
-Quitar la variable de favourites_count
+Quitar la variable de favourites_count ya que no se puede acceder con el web scrapping de X.
 
 ```{r, eval=FALSE}
 modelob2c <- gam(is_bot ~ s(log1p(followers_count)) + 
@@ -1100,5 +1123,4 @@ AIC(modelob2c)
 
 ```{r}
 (AUC_modelob2c <- AUC(predict(modelob2c), datos_b2b$is_bot))
-
 ```
