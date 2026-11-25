@@ -108,7 +108,7 @@ En la carpeta `/docs/modeling` puedes encontrar el documento de R junto a los ar
 
 ## Autores
 * **Claudia Ruiz García** - Desarrollo de la API e Interfaces. - https://www.linkedin.com/in/claudia-ruiz-garcia/
-* **Lara Ruiz Casado** - Desarrollo del modelo de ML.
+* **Lara Ruiz Casado** - Desarrollo del modelo de ML. - https://www.linkedin.com/in/lara-ruiz-casado/
 * **Danielle Saxon** - Desarrollo del modelo de ML. - https://www.linkedin.com/in/danielle-saxon-b822a13ab/
 * **Vega Montalbán Mengod** - Desarrollo de la Interfaz Web.
 * **Juan José Escriche Giménez** - Limpieza y depuración del DataSet.
